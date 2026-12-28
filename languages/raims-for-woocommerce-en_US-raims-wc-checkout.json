@@ -1,0 +1,27 @@
+{
+  "domain": "raims-for-woocommerce",
+  "locale_data": {
+    "raims-for-woocommerce": {
+      "": {
+        "domain": "raims-for-woocommerce",
+        "lang": "en_US",
+        "plural-forms": "nplurals=2; plural=(n != 1);"
+      },
+      "Modo de teste. Nenhum valor será movimentado.": [
+        "Test mode. No money will move."
+      ],
+      "CPF ou CNPJ": [
+        "CPF or CNPJ"
+      ],
+      "Informe o CPF ou CNPJ de quem vai pagar.": [
+        "Enter the payer's CPF or CNPJ."
+      ],
+      "Número do endereço de cobrança": [
+        "Billing address number"
+      ],
+      "Informe um número de endereço com até %d caracteres.": [
+        "Enter an address number with no more than %d characters."
+      ]
+    }
+  }
+}

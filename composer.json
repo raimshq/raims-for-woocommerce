@@ -1,0 +1,20 @@
+{
+    "name": "raims/raims-woocommerce",
+    "description": "Gateway Pix da Raims para WooCommerce",
+    "type": "wordpress-plugin",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "raims/raims-php": "^2.1"
+    },
+    "autoload": {
+        "classmap": [
+            "includes/class-api.php",
+            "includes/class-wp-http-client.php"
+        ]
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}
