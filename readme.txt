@@ -4,17 +4,19 @@ Tags: woocommerce, pix, boleto, payments, brazil
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.2.27
+Stable tag: 0.4.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Accept Pix and boleto payments in WooCommerce with the Raims API.
+Accept Pix and boleto at checkout and confirm payments on your WooCommerce orders.
 
 == Description ==
 
 Raims for WooCommerce lets stores that charge in Brazilian reais (BRL) offer Pix and boleto at checkout. The plugin supports classic checkout and Checkout Blocks. After placing the order, customers see a Pix QR code and a copy-and-paste code, or the boleto payment code and due date.
 
 Choose which payment methods to offer, set the boleto due period, and connect your Raims account in WooCommerce. The plugin checks signed webhooks and verifies payment through the Raims API before marking an order as paid. It also lets merchants request eligible Pix refunds from an order.
+
+Customers pay in the store by default. Under **Payment methods**, select **On the Raims checkout** to send them directly to Raims for Pix or boleto payment after they place the order, including when issuance is pending.
 
 The plugin includes Brazilian Portuguese and US English. The settings page follows the WordPress user's language, and checkout follows the store language. Text entered by the merchant is displayed as saved.
 
@@ -48,11 +50,19 @@ The plugin connects to the Raims API at `https://api.raims.com` in Sandbox and P
 
 * **Customer lookup and billing.** The plugin sends the customer's CPF or CNPJ to look up or create a record in Raims. For boleto, it sends the billing name, email address, and Brazilian billing address when creating the customer or filling in missing billing details.
 * **Payments and refunds.** The plugin sends the Raims customer or charge ID and the information needed for the operation. This includes the payment method, order reference, amount and due date for a charge, and the amount and optional reason for a Pix refund.
+* **Hosted checkout.** When enabled, the plugin requests a hosted payment link and sends the order confirmation URL when it meets the API's HTTPS requirements.
 * **Webhooks.** Automatic setup sends the store's webhook URL and the required event types to Raims. Raims sends signed payment and refund updates to that URL so WooCommerce can reconcile orders.
 
 [Raims Platform Terms of Use](https://raims.com/en/terms) · [Raims Privacy Policy](https://raims.com/en/privacy)
 
 == Changelog ==
+
+= 0.4.0 =
+* Check the monthly boleto quota and explain when boleto is temporarily unavailable. When an issuance is refused for lack of quota, customers can choose another available payment method.
+* Open the Raims checkout even when Pix or boleto issuance is pending, if the store selected hosted payment.
+
+= 0.3.0 =
+* Let stores offer the Raims hosted checkout for Pix and boleto. Customers can resume the same payment from the order page.
 
 = 0.2.27 =
 * Show payment codes inside the card and keep the QR code and copy button in place when the code is expanded.

@@ -83,12 +83,25 @@ final class Admin {
 					</table>
 				</div>
 			<?php else : ?>
+				<?php $shared_fields = array_intersect_key( $pix->panelFields( $tab ), array( 'checkout_location' => true ) ); ?>
+				<div class="raims-wc-settings-card">
+					<table class="form-table" role="presentation">
+						<tbody><?php $pix->generate_settings_html( $shared_fields ); ?></tbody>
+					</table>
+					<?php $limits = Api::boletoLimits( $pix->environment() ); ?>
+					<?php if ( null !== $limits ) : ?>
+						<p><?php
+							/* translators: 1: number of remaining boletos, 2: monthly issuance limit. */
+							printf( esc_html__( 'Cota mensal de boletos disponível (%1$s de %2$s).', 'raims-for-woocommerce' ), esc_html( number_format_i18n( $limits['remaining'] ) ), esc_html( number_format_i18n( $limits['monthly_limit'] ) ) );
+						?></p>
+					<?php endif; ?>
+				</div>
 				<div class="raims-wc-settings-grid">
 					<?php foreach ( array( $pix, $boleto ) as $gateway ) : ?>
 						<section class="raims-wc-settings-card" aria-labelledby="<?php echo esc_attr( 'raims-settings-' . $gateway->id ); ?>">
 							<h3 id="<?php echo esc_attr( 'raims-settings-' . $gateway->id ); ?>"><?php echo esc_html( $gateway->get_method_title() ); ?></h3>
 							<table class="form-table" role="presentation">
-								<tbody><?php $gateway->generate_settings_html( $gateway->panelFields( $tab ) ); ?></tbody>
+								<tbody><?php $gateway->generate_settings_html( array_diff_key( $gateway->panelFields( $tab ), $shared_fields ) ); ?></tbody>
 							</table>
 						</section>
 					<?php endforeach; ?>

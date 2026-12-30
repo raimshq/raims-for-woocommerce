@@ -7,6 +7,7 @@
 		const title = panel.querySelector( '[data-raims-title]' );
 		const statusMessage = panel.querySelector( '[data-raims-message]' );
 		const details = panel.querySelector( '[data-raims-details]' );
+		const retry = panel.querySelector( '[data-raims-retry]' );
 		const imageContainer = panel.querySelector( '[data-raims-image]' );
 		const qrImage = imageContainer.querySelector( 'img' );
 		const copyContainer = panel.querySelector( '[data-raims-copy]' );
@@ -87,6 +88,9 @@
 				title.textContent = ready ? messages.ready_title : messages.title;
 				statusMessage.textContent = messages[ payment.status ];
 			}
+			if ( retry ) {
+				retry.hidden = payment.status !== 'quota_exhausted';
+			}
 			if ( copyCode.value !== copy ) {
 				copyCode.value = copy;
 				copyCode.defaultValue = copy;
@@ -157,7 +161,7 @@
 					}
 					if ( response.ok ) {
 						const payment = await response.json();
-						if ( ! signal.aborted && [ ...liveStatuses, 'paid', 'refunded', 'failed', 'expired', 'issuance_review', 'financial_review' ].includes( payment.status ) ) {
+						if ( ! signal.aborted && [ ...liveStatuses, 'paid', 'refunded', 'failed', 'expired', 'issuance_review', 'financial_review', 'quota_exhausted' ].includes( payment.status ) ) {
 							render( payment );
 						}
 					}

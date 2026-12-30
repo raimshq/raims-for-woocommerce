@@ -45,11 +45,23 @@ class Gateway extends WC_Payment_Gateway {
 		return 'raims' === $value ? 'raims' : 'theme';
 	}
 
+	public static function usesHostedCheckout(): bool {
+		$settings = get_option( 'woocommerce_' . Payment::GATEWAY_ID . '_settings', array() );
+		return is_array( $settings ) && 'hosted' === ( $settings['checkout_location'] ?? '' );
+	}
+
+	public function validate_checkout_location_field( $key, $value ): string {
+		return 'hosted' === $value ? 'hosted' : 'store';
+	}
+
 	private function isBoleto(): bool {
 		return Payment::BOLETO_ID === $this->id;
 	}
 
 	private function defaultDescription(): string {
+		if ( self::usesHostedCheckout() ) {
+			return __( 'Você paga no checkout da Raims após finalizar o pedido.', 'raims-for-woocommerce' );
+		}
 		return $this->isBoleto() ? __( 'Gere o boleto após finalizar o pedido e pague pela linha digitável.', 'raims-for-woocommerce' ) : __( 'Pague com Pix pelo app do seu banco após finalizar o pedido.', 'raims-for-woocommerce' );
 	}
 
@@ -103,6 +115,16 @@ class Gateway extends WC_Payment_Gateway {
 				'custom_attributes' => array( 'min' => 1, 'max' => 30, 'step' => 1 ),
 			);
 		} else {
+			$this->form_fields['checkout_location'] = array(
+				'title'       => __( 'Onde o cliente paga?', 'raims-for-woocommerce' ),
+				'type'        => 'select',
+				'default'     => 'store',
+				'options'     => array(
+					'store'  => __( 'Na loja', 'raims-for-woocommerce' ),
+					'hosted' => __( 'No checkout da Raims', 'raims-for-woocommerce' ),
+				),
+				'description' => __( 'Vale para Pix e boleto. O pedido e a confirmação do pagamento continuam no WooCommerce.', 'raims-for-woocommerce' ),
+			);
 			$this->form_fields['payment_appearance'] = array(
 				'title'       => __( 'Estilo do cartão', 'raims-for-woocommerce' ),
 				'type'        => 'select',
@@ -117,6 +139,36 @@ class Gateway extends WC_Payment_Gateway {
 	}
 
 	public function is_available(): bool {
+		return $this->isConfiguredForCheckout()
+			&& ( ! $this->isBoleto() || ! $this->isBoletoQuotaExhausted() );
+	}
+
+	private function isBoletoQuotaExhausted(): bool {
+		return ! $this->isExistingBoletoOrderPay() && 0 === ( Api::boletoLimits( $this->environment() )['remaining'] ?? null );
+	}
+
+	public static function boletoUnavailableMessage(): string {
+		return __( 'O boleto está temporariamente indisponível nesta loja.', 'raims-for-woocommerce' );
+	}
+
+	public static function noAvailablePaymentMethodsMessage( string $message ): string {
+		$boleto = WC()->payment_gateways()->payment_gateways()[ Payment::BOLETO_ID ] ?? null;
+		return $boleto instanceof BoletoGateway && $boleto->isConfiguredForCheckout() && $boleto->isBoletoQuotaExhausted()
+			? self::boletoUnavailableMessage()
+			: $message;
+	}
+
+	public static function hasBoletoAlternative(): bool {
+		if ( ! WC()->session ) {
+			return false;
+		}
+
+		$available = WC()->payment_gateways()->get_available_payment_gateways();
+		unset( $available[ Payment::BOLETO_ID ] );
+		return ! empty( $available );
+	}
+
+	private function isConfiguredForCheckout(): bool {
 		$environment = $this->environment();
 
 		return 'BRL' === get_woocommerce_currency()
@@ -125,6 +177,21 @@ class Gateway extends WC_Payment_Gateway {
 			&& Api::configured( $environment )
 			&& ! Admin::checkoutBlocked( $environment )
 			&& parent::is_available();
+	}
+
+	private function isExistingBoletoOrderPay(): bool {
+		if ( ! is_checkout_pay_page() ) {
+			return false;
+		}
+		$order = wc_get_order( absint( get_query_var( 'order-pay' ) ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- WooCommerce uses this order key to authorize the payment page.
+		$key = is_string( $_GET['key'] ?? null ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
+		if ( ! ( $order instanceof WC_Order ) || Payment::BOLETO_ID !== $order->get_payment_method()
+			|| '' === $key || ! hash_equals( $order->get_order_key(), $key ) ) {
+			return false;
+		}
+		$attempt = $order->get_meta( Payment::META_ATTEMPT );
+		return is_array( $attempt ) && ! Payment::wasRejected( $attempt );
 	}
 
 	public function admin_options(): void {
@@ -224,7 +291,7 @@ class Gateway extends WC_Payment_Gateway {
 	}
 
 	public function process_payment( $order_id ): array {
-		if ( ! $this->is_available() ) {
+		if ( ! $this->isConfiguredForCheckout() ) {
 			wc_add_notice( $this->isBoleto() ? __( 'O boleto Raims está indisponível. Selecione outro meio de pagamento.', 'raims-for-woocommerce' ) : __( 'O Pix Raims está indisponível. Selecione outro meio de pagamento.', 'raims-for-woocommerce' ), 'error' );
 			return array( 'result' => 'failure' );
 		}
@@ -238,10 +305,20 @@ class Gateway extends WC_Payment_Gateway {
 						return array( 'result' => 'failure' );
 					}
 
-					Payment::begin( $order, $this->environment(), $this->checkoutDocument(), self::postedText( 'raims_boleto_number' ), (int) $this->get_option( 'boleto_days', 3 ) );
+					$hosted = self::usesHostedCheckout();
+					Payment::begin( $order, $this->environment(), $this->checkoutDocument(), self::postedText( 'raims_boleto_number' ), (int) $this->get_option( 'boleto_days', 3 ), $hosted, $hosted ? $this->get_return_url( $order ) : '' );
+					$attempt = $order->get_meta( Payment::META_ATTEMPT );
+					$redirect = $this->get_return_url( $order );
+					if ( ! empty( $attempt['hosted_checkout'] ) ) {
+						$redirect = Payment::getView( $order )['checkout_url'] ?? null;
+						if ( null === $redirect ) {
+							wc_add_notice( __( 'Não foi possível abrir o checkout da Raims. Tente novamente.', 'raims-for-woocommerce' ), 'error' );
+							return array( 'result' => 'failure' );
+						}
+					}
 					return array(
 						'result'   => 'success',
-						'redirect' => $this->get_return_url( $order ),
+						'redirect' => $redirect,
 					);
 				}
 			);
@@ -254,6 +331,10 @@ class Gateway extends WC_Payment_Gateway {
 			wc_add_notice( __( 'Confira o nome, o e-mail e o endereço completo de cobrança para emitir o boleto.', 'raims-for-woocommerce' ), 'error' );
 		} catch ( BoletoAddressMismatch ) {
 			wc_add_notice( __( 'O endereço de cobrança difere do cadastro usado no boleto. Confira o endereço ou escolha outro meio de pagamento. Se você mudou de endereço, fale com a loja para atualizar o cadastro.', 'raims-for-woocommerce' ), 'error' );
+		} catch ( BoletoQuotaExhausted ) {
+			wc_add_notice( self::hasBoletoAlternative()
+				? __( 'O boleto está temporariamente indisponível nesta loja. Escolha outra forma de pagamento.', 'raims-for-woocommerce' )
+				: self::boletoUnavailableMessage(), 'error' );
 		} catch ( IssuanceRejected ) {
 			wc_add_notice( __( 'A Raims recusou a emissão. Tente novamente ou escolha outra forma de pagamento.', 'raims-for-woocommerce' ), 'error' );
 		} catch ( \RuntimeException | \WC_Data_Exception $error ) {

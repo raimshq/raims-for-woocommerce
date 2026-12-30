@@ -53,6 +53,7 @@ final class PaymentView {
 		$appearance = $uses_raims_style ? 'raims' : 'theme';
 		$copy_class = 'raims-wc-payment__copy-button' . ( $uses_raims_style ? '' : ' wp-element-button button' );
 		$attempt = $order->get_meta( Payment::META_ATTEMPT );
+		$is_hosted = ! empty( $attempt['hosted_checkout'] );
 		$is_sandbox = is_array( $attempt ) && 'sandbox' === ( $attempt['environment'] ?? null );
 		$is_boleto = 2 === Payment::method( $order );
 		$title = $is_boleto ? __( 'Boleto Raims', 'raims-for-woocommerce' ) : __( 'Pix Raims', 'raims-for-woocommerce' );
@@ -70,6 +71,7 @@ final class PaymentView {
 			'paid'                  => __( 'Pagamento confirmado.', 'raims-for-woocommerce' ),
 			'refunded'              => __( 'Pedido reembolsado.', 'raims-for-woocommerce' ),
 			'failed'                => __( 'Não foi possível concluir o pagamento deste pedido.', 'raims-for-woocommerce' ),
+			'quota_exhausted'        => Gateway::boletoUnavailableMessage(),
 			'expired'               => __( 'O prazo para pagar este Pix terminou.', 'raims-for-woocommerce' ),
 			'unauthorized'          => __( 'Abra os detalhes do pedido novamente para consultar o pagamento.', 'raims-for-woocommerce' ),
 			'copied'                => __( 'Código Pix copiado.', 'raims-for-woocommerce' ),
@@ -81,7 +83,13 @@ final class PaymentView {
 			$messages['expired'] = __( 'O prazo para pagar este boleto terminou.', 'raims-for-woocommerce' );
 			$messages['copied'] = __( 'Linha digitável copiada.', 'raims-for-woocommerce' );
 		}
+		if ( $is_hosted ) {
+			$ready_title = $title;
+			$messages['ready_title'] = $title;
+			$messages['ready'] = __( 'O pedido aguarda pagamento no checkout da Raims.', 'raims-for-woocommerce' );
+		}
 		$status = $view['status'] ?? 'pending';
+		$can_choose_another_method = $is_boleto && in_array( $status, array( 'pending', 'quota_exhausted' ), true ) && Gateway::hasBoletoAlternative();
 		$ready  = 'ready' === $status;
 		$copy   = $ready ? (string) ( $view['copy_paste'] ?? '' ) : '';
 		$image  = $ready ? self::image_url( $view['qr_code_base64'] ?? '' ) : '';
@@ -108,6 +116,11 @@ final class PaymentView {
 			data-status="<?php echo esc_attr( $status ); ?>">
 			<h2 id="<?php echo esc_attr( $title_id ); ?>" data-raims-title><?php echo esc_html( $ready ? $ready_title : $title ); ?></h2>
 			<p role="status" data-raims-message><?php echo esc_html( $messages[ $status ] ?? $messages['pending'] ); ?></p>
+			<?php if ( $can_choose_another_method ) : ?>
+				<p data-raims-retry<?php echo 'quota_exhausted' === $status ? '' : ' hidden'; ?>>
+					<a href="<?php echo esc_url( $order->get_checkout_payment_url() ); ?>"><?php esc_html_e( 'Escolher outra forma de pagamento', 'raims-for-woocommerce' ); ?></a>
+				</p>
+			<?php endif; ?>
 			<?php if ( $is_sandbox ) : ?>
 				<p class="raims-wc-payment__test-note"><?php esc_html_e( 'Modo de teste. Nenhum valor será movimentado.', 'raims-for-woocommerce' ); ?></p>
 			<?php endif; ?>

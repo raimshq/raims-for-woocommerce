@@ -15,13 +15,21 @@ Receba Pix e boleto no checkout clássico ou em blocos. Depois de finalizar o pe
 ## Instalação
 
 1. Baixe o ZIP de instalação na [página de versões do GitHub](https://github.com/raimshq/raims-for-woocommerce/releases).
-2. No painel do WordPress, vá a **Plugins → Adicionar novo → Enviar plugin**, selecione o ZIP e ative **Raims for WooCommerce**.
+2. No painel do WordPress, vá a **Plugins → Adicionar novo → Enviar plugin**, selecione o ZIP e ative **Raims para WooCommerce**.
 3. Em **WooCommerce → Configurações → Pagamentos**, abra **Pix Raims** ou **Boleto Raims** e selecione **Conta e webhooks**. Selecione **Sandbox**, informe a chave desse ambiente, salve e clique em **Testar conexão**.
 4. Clique em **Configurar webhook** ou cadastre manualmente o destino na Raims e salve o segredo em **Conta e webhooks**. Envie um webhook de teste e confira a confirmação assinada nessa mesma tela.
 5. Em **Meios de pagamento**, ative Pix, boleto ou ambos. Ajuste o nome e a descrição de cada meio. Para boleto, configure o prazo de vencimento, que é de 3 dias por padrão e aceita de 1 a 30 dias.
 6. Finalize um pedido de teste e confira as instruções na página de confirmação. Simule o pagamento no Sandbox e confirme a baixa no WooCommerce. Quando for operar com clientes, selecione **Produção** e configure a chave e o webhook desse ambiente.
 
 Pix e boleto compartilham o ambiente e as credenciais da loja. Cada meio pode ser habilitado ou desabilitado separadamente. Se você instalou um ZIP anterior na pasta `raims-woocommerce`, desative essa cópia antes de ativar o plugin instalado na pasta `raims-for-woocommerce`. O WooCommerce reaproveita as configurações dos meios de pagamento e os pedidos existentes.
+
+### Onde o cliente paga
+
+Na aba **Meios de pagamento**, a opção **Na loja** exibe as instruções de Pix e boleto na página do pedido. Selecione **No checkout da Raims** para enviar o comprador à Raims depois de finalizar o pedido. A escolha vale para Pix e boleto e entra em vigor para novas tentativas.
+
+No modo **No checkout da Raims**, o comprador segue para o link da cobrança assim que a API o devolve, mesmo que a emissão esteja pendente. Se o link estiver indisponível, o checkout informa que não foi possível abri-lo. Ao tentar novamente, a loja reaproveita a mesma cobrança. O retorno à loja usa o endereço HTTPS de confirmação do pedido quando aceito pela API. Um boleto emitido continua aguardando pagamento até a confirmação pela Raims.
+
+Em Produção, a aba **Meios de pagamento** mostra a cota mensal de boletos quando a API devolve o saldo. O checkout oculta boleto para novas emissões quando a cota se esgota. Se nenhum meio estiver disponível, o checkout informa que o boleto está temporariamente indisponível. Se a última vaga for ocupada durante a compra, o comprador pode escolher outro meio disponível depois de encerrada a tentativa anterior.
 
 ## Permissões da chave da API
 
@@ -42,6 +50,8 @@ Pix e boleto exigem CPF numérico ou CNPJ numérico ou alfanumérico. O plugin v
 Boleto também exige nome, e-mail e endereço de cobrança brasileiro completo, incluindo o número. Se o endereço de cobrança de um cliente já cadastrado divergir do endereço do checkout, confira o cadastro na Raims ou escolha outro meio de pagamento. A emissão do boleto usa o endereço do cadastro.
 
 A integração também troca com a Raims os identificadores de cliente e cobrança, a referência do pedido, o valor, o vencimento e o meio de pagamento. Para configurar o webhook, envia o endereço público da loja e a lista de eventos. Para estorno Pix, envia o valor e o motivo, quando informado. [Termos da Raims](https://raims.com/en/terms) · [Política de privacidade da Raims](https://raims.com/en/privacy)
+
+No modo hospedado, o plugin solicita o link da cobrança e, quando elegível, envia a URL de confirmação do pedido para permitir a volta à loja.
 
 ## Idioma
 
@@ -126,7 +136,7 @@ Na raiz do código-fonte, instale o SDK PHP e gere o autoload do Composer.
 composer install --no-dev --prefer-dist --optimize-autoloader
 ```
 
-Para empacotar a instalação, use a pasta `raims-for-woocommerce` como diretório raiz do ZIP. Inclua `vendor`, `assets`, `includes`, `languages`, `raims-woocommerce.php`, `readme.txt` e o arquivo de licença. Os pacotes na página de versões já incluem as dependências. O ZIP automático de código-fonte do GitHub exige a instalação das dependências pelo Composer antes da ativação.
+Para empacotar a instalação, use a pasta `raims-for-woocommerce` como diretório raiz do ZIP. Inclua `vendor`, `assets`, `includes`, `languages`, `raims-woocommerce.php`, `readme.txt`, `composer.json`, `composer.lock` e o arquivo de licença. Os pacotes na página de versões já incluem as dependências. O ZIP automático de código-fonte do GitHub exige a instalação das dependências pelo Composer antes da ativação.
 
 Use uma credencial Sandbox ou um transporte de teste que implemente o contrato da API Pública da Raims. O plugin usa o SDK PHP oficial via HTTP do WordPress e recusa credenciais de Produção quando `WP_ENVIRONMENT_TYPE` está como `local`. Para exercitar a entrega real de webhooks, forneça uma rota HTTPS do ambiente de teste acessível à Raims.
 

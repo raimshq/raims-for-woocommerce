@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "054e6ff4437230152930601750b02478",
+    "content-hash": "5ba78dac7b2d4b0dbbc27cabcafd3394",
     "packages": [
         {
             "name": "raims/raims-php",
-            "version": "v2.1.0",
+            "version": "v3.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/raimshq/raims-php.git",
-                "reference": "b66afff56c3dd6e8f9b1245848a0a1e45e0d7b9f"
+                "reference": "faba1e7eadedc567f69a38bf1544ba67883a846a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/raimshq/raims-php/zipball/b66afff56c3dd6e8f9b1245848a0a1e45e0d7b9f",
-                "reference": "b66afff56c3dd6e8f9b1245848a0a1e45e0d7b9f",
+                "url": "https://api.github.com/repos/raimshq/raims-php/zipball/faba1e7eadedc567f69a38bf1544ba67883a846a",
+                "reference": "faba1e7eadedc567f69a38bf1544ba67883a846a",
                 "shasum": ""
             },
             "require": {
@@ -48,10 +48,10 @@
             "support": {
                 "docs": "https://docs.raims.com/br/api",
                 "issues": "https://github.com/raimshq/raims-php/issues",
-                "source": "https://github.com/raimshq/raims-php/tree/v2.1.0"
+                "source": "https://github.com/raimshq/raims-php/tree/v3.1.0"
             },
-            "time": "2026-12-10T00:45:03+00:00",
-            "published-time": "2026-12-10T00:49:59+00:00"
+            "time": "2026-12-30T01:44:24+00:00",
+            "published-time": "2026-12-30T01:49:22+00:00"
         }
     ],
     "packages-dev": [],

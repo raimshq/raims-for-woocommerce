@@ -60,6 +60,7 @@ final class Api {
 
 	private readonly RaimsClient $client;
 	private ?array $account_context = null;
+	private static array $boleto_limits = array();
 
 	public function __construct( private readonly string $environment, float $timeout = 15.0 ) {
 		if ( ! in_array( $environment, array( 'sandbox', 'production' ), true ) || ( 'production' === $environment && 'local' === wp_get_environment_type() ) ) {
@@ -91,6 +92,23 @@ final class Api {
 
 	public static function hasKey( string $environment ): bool {
 		return Credentials::validKey( Credentials::get( $environment )['api_key'] );
+	}
+
+	/** @return array{remaining:int,monthly_limit:int,period_ends_at:int}|null */
+	public static function boletoLimits( string $environment ): ?array {
+		if ( 'production' !== $environment || ! self::hasKey( $environment ) ) {
+			return null;
+		}
+		if ( ! array_key_exists( $environment, self::$boleto_limits ) ) {
+			try {
+				$api = new self( $environment, 2.0 );
+				$response = self::request( fn() => $api->client->charges->retrieveBoletoLimits() );
+				self::$boleto_limits[ $environment ] = $response['limits'];
+			} catch ( ApiFailure ) {
+				self::$boleto_limits[ $environment ] = null;
+			}
+		}
+		return self::$boleto_limits[ $environment ];
 	}
 
 	public static function getWebhookSecret( string $environment ): string {

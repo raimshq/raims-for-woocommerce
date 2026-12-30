@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Raims for WooCommerce
  * Plugin URI: https://raims.com/
- * Description: Receba Pix e boleto no WooCommerce com a API da Raims.
- * Version: 0.2.27
+ * Description: Para lojas WooCommerce. Receba Pix e boleto no checkout e confirme os pagamentos nos pedidos.
+ * Version: 0.4.0
  * Author: Raims
  * Requires Plugins: woocommerce
  * Requires at least: 6.9
@@ -101,6 +101,7 @@ add_action(
 		add_action( 'admin_post_raims_wc_test_connection', array( Admin::class, 'testConnection' ) );
 		add_action( 'woocommerce_before_order_object_save', array( Gateway::class, 'preventSwitch' ) );
 		add_filter( 'woocommerce_cancel_unpaid_order', array( Gateway::class, 'canCancelUnpaid' ), 10, 2 );
+		add_filter( 'woocommerce_no_available_payment_methods_message', array( Gateway::class, 'noAvailablePaymentMethodsMessage' ) );
 		PaymentView::register();
 		Reconciliation::register();
 		WebhookInbox::register();
@@ -119,6 +120,7 @@ add_action(
 		}
 
 		require_once __DIR__ . '/includes/class-blocks.php';
+		add_action( 'woocommerce_blocks_enqueue_checkout_block_scripts_after', array( Blocks::class, 'localizeQuotaNotice' ) );
 		add_action(
 			'woocommerce_blocks_payment_method_type_registration',
 			static function ( $registry ): void {

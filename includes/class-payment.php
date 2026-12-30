@@ -19,6 +19,8 @@ final class Payment {
 	private const OPEN_STATUSES = array( 0, 1, 2, 3 );
 	private const PAID          = 4;
 	private const EXPIRED       = 8;
+	private const FAILED        = 9;
+	private const BOLETO_QUOTA_ERROR = 'BOLETO_MONTHLY_LIMIT_REACHED';
 	private const MIN_CENTS     = 100;
 	private const MAX_CENTS     = 999999999999;
 
@@ -74,10 +76,23 @@ final class Payment {
 	}
 
 	public static function wasRejected( array $attempt ): bool {
-		return empty( $attempt['charge_id'] ) && 'rejected' === ( $attempt['view']['status'] ?? null );
+		return self::quotaRejected( $attempt ) || ( empty( $attempt['charge_id'] ) && 'rejected' === ( $attempt['view']['status'] ?? null ) );
 	}
 
-	public static function begin( WC_Order $order, string $environment, #[\SensitiveParameter] string $document, string $number = '', int $boleto_days = 3 ): void {
+	private static function quotaRejected( array $attempt ): bool {
+		return 'quota_exhausted' === ( $attempt['view']['status'] ?? null );
+	}
+
+	private static function verifyIssuance( array $attempt ): void {
+		if ( self::quotaRejected( $attempt ) ) {
+			throw new BoletoQuotaExhausted();
+		}
+		if ( self::wasRejected( $attempt ) ) {
+			throw new IssuanceRejected();
+		}
+	}
+
+	public static function begin( WC_Order $order, string $environment, #[\SensitiveParameter] string $document, string $number = '', int $boleto_days = 3, bool $hosted_checkout = false, string $return_url = '' ): void {
 		$cents = self::cents( $order );
 		$method = self::method( $order );
 		if ( ! $method || ! $order->has_status( array( 'pending', 'failed', 'on-hold' ) ) || ! self::isAmountSupported( $cents ) ) {
@@ -87,10 +102,11 @@ final class Payment {
 		$attempt = $order->get_meta( self::META_ATTEMPT );
 		if ( is_array( $attempt ) && ! self::wasRejected( $attempt ) ) {
 			self::refresh( $order, $attempt );
-			if ( self::wasRejected( $order->get_meta( self::META_ATTEMPT ) ) ) {
-				throw new IssuanceRejected();
-			}
+			self::verifyIssuance( $order->get_meta( self::META_ATTEMPT ) );
 			return;
+		}
+		if ( 2 === $method && 0 === ( Api::boletoLimits( $environment )['remaining'] ?? null ) ) {
+			throw new BoletoQuotaExhausted();
 		}
 
 		$tax_id = TaxId::normalize( $document );
@@ -141,14 +157,16 @@ final class Payment {
 			'next_check'   => 0,
 			'view'         => array( 'status' => 'pending' ),
 		);
+		if ( $hosted_checkout ) {
+			$attempt['hosted_checkout'] = true;
+			$attempt['return_url']      = self::hostedReturnUrl( $return_url );
+		}
 
 		// Persist the exact request identity and inputs before an ambiguous network response is possible.
 		self::save( $order, $attempt );
 		Reconciliation::schedule( $order->get_id() );
 		self::issue( $order, $api, $attempt );
-		if ( self::wasRejected( $order->get_meta( self::META_ATTEMPT ) ) ) {
-			throw new IssuanceRejected();
-		}
+		self::verifyIssuance( $order->get_meta( self::META_ATTEMPT ) );
 	}
 
 	private static function boletoBilling( WC_Order $order, string $number ): array {
@@ -333,6 +351,9 @@ final class Payment {
 		}
 
 		$view = $attempt['view'];
+		if ( self::quotaRejected( $attempt ) ) {
+			return array( 'status' => 'quota_exhausted' );
+		}
 		if ( self::wasRejected( $attempt ) ) {
 			return array( 'status' => 'failed' );
 		}
@@ -345,6 +366,19 @@ final class Payment {
 	public static function isFinancialReview( WC_Order $order ): bool {
 		$attempt = $order->get_meta( self::META_ATTEMPT );
 		return 'financial_review' === ( $attempt['view']['status'] ?? null );
+	}
+
+	private static function hostedReturnUrl( string $url ): ?string {
+		$parts = wp_parse_url( $url );
+		$host  = strtolower( $parts['host'] ?? '' );
+		$checkout_host = strtolower( wp_parse_url( wc_get_checkout_url(), PHP_URL_HOST ) ?: '' );
+		if ( strlen( $url ) > 2048 || preg_match( '/[\x00-\x20\x7f\\\\]/', $url ) || 'https' !== ( $parts['scheme'] ?? '' )
+			|| $host !== $checkout_host || ! preg_match( '/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/', $host )
+			|| 'raims.com' === $host || str_ends_with( $host, '.raims.com' )
+			|| isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) ) {
+			return null;
+		}
+		return $url;
 	}
 
 	private static function issue( WC_Order $order, Api $api, array $attempt ): void {
@@ -361,17 +395,21 @@ final class Payment {
 		self::save( $order, $attempt );
 
 		try {
+			$destinations = empty( $attempt['return_url'] ) ? array() : array(
+				'success_redirect_url' => $attempt['return_url'],
+				'cancel_redirect_url'  => $attempt['return_url'],
+			);
 			$charge = $api->createCharge(
 				array(
 					'customer_id'        => $attempt['customer_id'],
 					'amount_cents'       => $attempt['amount_cents'],
 					'due_date'           => $attempt['due_date'],
 					'payment_method'     => $attempt['method'] ?? 1,
-					'create_checkout'    => false,
+					'create_checkout'    => ! empty( $attempt['hosted_checkout'] ),
 					'send_email'         => false,
 					'external_reference' => $attempt['reference'],
 					'metadata'           => array( 'webhook_order_reference' => $attempt['reference'] ),
-				),
+				) + $destinations,
 				$attempt['reference'] . '-charge'
 			);
 		} catch ( ApiFailure $error ) {
@@ -429,6 +467,13 @@ final class Payment {
 		}
 
 		$attempt['charge_id'] = $charge_id;
+		if ( self::FAILED === $status && 2 === ( $attempt['method'] ?? 1 )
+			&& self::BOLETO_QUOTA_ERROR === ( $charge['payment_information']['boleto_error']['code'] ?? null )
+			&& empty( $charge['payment_information']['boleto'] ) ) {
+			$attempt['view'] = array( 'status' => 'quota_exhausted' );
+			self::save( $order, $attempt );
+			return;
+		}
 		$boleto_overpaid = self::hasBoletoOverpayment( $attempt, $charge );
 		if ( ( $boleto_overpaid || in_array( $status, array( 5, 6 ), true ) ) && ! $order->get_date_paid() ) {
 			if ( 'financial_review' !== $attempt['view']['status'] ) {
@@ -440,7 +485,19 @@ final class Payment {
 			self::save( $order, $attempt );
 			return;
 		}
-		$attempt['view'] = self::chargeView( $charge, $status, $attempt['method'] ?? 1 );
+		$view = self::chargeView( $charge, $status, $attempt['method'] ?? 1 );
+		if ( ! empty( $attempt['hosted_checkout'] ) && in_array( $view['status'], array( 'pending', 'ready' ), true ) ) {
+			$url = $charge['checkout_url'] ?? null;
+			$hosted_view = array( 'status' => $view['status'] );
+			if ( is_string( $url ) && preg_match( '~\Ahttps://checkout\.raims\.com/[1-9A-HJ-NP-Za-km-z]{1,120}\z~', $url ) ) {
+				$hosted_view['checkout_url'] = $url;
+			}
+			if ( 'ready' === $view['status'] ) {
+				$hosted_view['expires_at'] = $view['expires_at'];
+			}
+			$view = $hosted_view;
+		}
+		$attempt['view'] = $view;
 		self::save( $order, $attempt );
 
 		// Reconciliation requires a matching signed event or verified receipt.
@@ -532,6 +589,7 @@ final class Payment {
 }
 
 final class InvalidTaxId extends RuntimeException {}
+final class BoletoQuotaExhausted extends RuntimeException {}
 final class InvalidBoletoNumber extends RuntimeException {}
 final class InvalidBoletoBilling extends RuntimeException {}
 final class BoletoAddressMismatch extends RuntimeException {}

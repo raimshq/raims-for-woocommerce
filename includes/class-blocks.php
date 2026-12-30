@@ -23,6 +23,23 @@ final class Blocks extends AbstractPaymentMethodType {
 		return $this->gateway !== null && $this->gateway->is_available();
 	}
 
+	public static function localizeQuotaNotice(): void {
+		$message = Gateway::noAvailablePaymentMethodsMessage( '' );
+		if ( '' === $message ) {
+			return;
+		}
+
+		// Blocks renders its own notice instead of calling the classic checkout message filter.
+		wp_add_inline_script(
+			'wc-checkout-block-frontend',
+			'wp.hooks.addFilter( "i18n.gettext_woocommerce", "raims-for-woocommerce/boleto-quota", function ( translated, text ) {
+				return text === "There are no payment methods available. Please contact us for help placing your order."
+					? ' . wp_json_encode( $message, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ' : translated;
+			} );',
+			'before'
+		);
+	}
+
 	public function get_payment_method_script_handles(): array {
 		wp_register_script(
 			'raims-wc-checkout',
